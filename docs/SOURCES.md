@@ -9,7 +9,7 @@ store before a large paid run.
 
 | Source | Method | Notes |
 |---|---|---|
-| Google Trends | `pytrends` (unofficial) | Monthly 0-100 within-geo interest index. Rate-limited — the source paces + backs off and resolves keywords to language-agnostic topics. |
+| Google Trends | `pytrends` (default) or Apify actor `khadinakbar/google-trends-scraper` | Monthly 0-100 within-geo interest index; Apify also returns related/rising queries. Set `sources.google_trends.backend: apify` and `token: ${APIFY_TOKEN}`. |
 | YouTube | `yt-dlp` | Search → metadata → comments + transcripts for top videos by views. Free; best-effort transcripts (auto-captions). Managed alternative: `blackfalcondata/youtube-data-scraper` (transcripts need US residential proxy). |
 
 ## Product reviews (Apify)
@@ -17,28 +17,30 @@ store before a large paid run.
 | Retailer | Actor (default) | Input mode | Notes / cost signal |
 |---|---|---|---|
 | Amazon | `junglee/amazon-crawler` → `junglee/amazon-reviews-scraper` | keyword (2-hop) | Crawler resolves keyword→ASIN/URL, reviews scraper pulls reviews. Pay per result. |
-| Sephora | `shahidirfan/sephora-reviews-scraper` | product URL/ID | Rich review fields. Alt with demographics (skin type/age): `sian.agency/best-sephora-product-information-extractor`. |
-| Ulta | `getdataforme/ulta-reviews-actor` | product URL | Needs `useApifyProxy` (RESIDENTIAL recommended). Alt: `buseta/ulta-advanced-scraper` (search + reviews in one). |
+| Sephora | `apify/google-search-scraper` → `shahidirfan/sephora-reviews-scraper` | keyword (SERP discovery) | SERP finds `sephora.com/product/` URLs, then reviews. Alt with demographics: `sian.agency/best-sephora-product-information-extractor`. |
+| Ulta | `apify/google-search-scraper` → `getdataforme/ulta-reviews-actor` | keyword (SERP discovery) | SERP finds `ulta.com/p/` URLs. Reviews need `useApifyProxy` (RESIDENTIAL). Alt: `buseta/ulta-advanced-scraper` (search + reviews in one). |
 | Boots | `datasaurus/boots` | keyword (search URL) | One actor: search URL + `scrape_reviews=true` → individual reviews + Q&A. UK/IE. |
 | iHerb | `vaunted/iherb-scraper` | keyword | `mode=reviews`, `searchKeywords`, `countryCode` (24+ countries). All-in-one. Alt: `shahidirfan/iherb-reviews-scraper` (URL/ID). |
 | Douglas | `sian.agency/douglas-product-scraper` | keyword | Douglas.de search. Gives star rating + review **count** per product; for individual review **text** pair with the JSON-LD extractor on product URLs. |
 | Rossmann | `trev0n/rossmann-scraper` | keyword | `.pl/.de/.hu/.com.tr`; use native-language terms. Product-level ratings/counts. Alt: `studio-amba/rossmann-scraper`. |
-| Lookfantastic | `stealth_mode/lookfantastic-reviews-scraper` | product URL | Verify exact actor id/input in store before first run. |
-| Cult Beauty | `tom2turnt/review-extractor` | product URL | No dedicated actor; Cult Beauty uses Bazaarvoice, so the generic schema.org/JSON-LD extractor returns aggregate + individual reviews. Alt: parse.bot Cult Beauty API. |
-| dm | `tom2turnt/review-extractor` | product URL | No dedicated dm reviews actor found; generic JSON-LD extractor on dm product URLs. Swap in a dedicated actor when available. |
+| Lookfantastic | `apify/google-search-scraper` → `stealth_mode/lookfantastic-reviews-scraper` | keyword (SERP discovery) | SERP finds `lookfantastic.*/*.html` product pages. Verify exact reviews actor id/input in store before first run. |
+| Cult Beauty | `apify/google-search-scraper` → `tom2turnt/review-extractor` | keyword (SERP discovery) | SERP finds `cultbeauty.*/*.html` pages; Bazaarvoice-backed, so the generic schema.org/JSON-LD extractor returns aggregate + individual reviews. Alt: parse.bot Cult Beauty API. |
+| dm | `apify/google-search-scraper` → `tom2turnt/review-extractor` | keyword (SERP discovery) | SERP finds `dm.de/...-p<digits>.html` pages; generic JSON-LD extractor. Swap in a dedicated actor when available. |
 
-### Keyword-native vs URL-only
+### How keywords reach each retailer
 
-- **Keyword-native** (run straight from `run.keywords`): Amazon, Boots, iHerb,
-  Douglas, Rossmann.
-- **URL-only** (need `sources.reviews.seed_urls.<retailer>`): Sephora, Ulta,
-  Lookfantastic, Cult Beauty, dm.
+- **Keyword-native** (single actor accepts a search term): Boots, iHerb, Douglas,
+  Rossmann.
+- **Keyword via discovery hop** (`discover_actor` → product URLs → reviews actor):
+  Amazon (Amazon crawler) and Sephora, Ulta, Lookfantastic, Cult Beauty, dm (all
+  via `apify/google-search-scraper`, scoped with `site:<domain>` and filtered to
+  each retailer's product-URL pattern).
 
-To make the URL-only retailers keyword-driven end-to-end, add a discovery hop
-(keyword → product URLs) in the retailer recipe (`discover_actor` /
-`discover_input` / `discover_extract`) — Amazon already demonstrates the 2-hop
-pattern. Candidate discovery actors: Boots/Douglas/Rossmann catalog scrapers, a
-retailer search actor, or Google/site search.
+The SERP discovery is heuristic: it keeps organic-result URLs matching a
+per-retailer pattern (tunable via `discover_pattern`), capped at `max_products`
+(default 15) from the first `discover_results` (default 20) hits. For precise
+control, pin `sources.reviews.seed_urls.<retailer>` — seed URLs skip discovery
+entirely.
 
 ## Provenance
 

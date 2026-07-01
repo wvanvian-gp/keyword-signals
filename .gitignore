@@ -20,5 +20,11 @@ venv/
 *.egg-info/
 .pytest_cache/
 
+# Keyword calibration artifacts (local test runs)
+keywords/calibration_run.log
+keywords/calibration_probes.jsonl
+keywords/calibration_report.json
+keywords/keyword_hits.json
+
 # OS
 .DS_Store

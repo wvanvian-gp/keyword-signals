@@ -20,9 +20,17 @@ run:
 
 sources:
   google_trends:
-    timeframe: "2018-01-01 2026-06-30"
-    resolve_topics: true       # map keywords to language-agnostic Trends topics
-    pace_seconds: 25           # be gentle: Google rate-limits bursts
+    # backend: pytrends (default, free, rate-limited) or apify (paid, reliable at scale)
+    backend: pytrends
+    timeframe: "2018-01-01 2026-06-30"   # pytrends: "YYYY-MM-DD YYYY-MM-DD"
+    resolve_topics: true                 # pytrends only: map to Trends topic ids
+    pace_seconds: 25                     # pytrends: be gentle; apify: pause between batches
+    # --- apify backend (set backend: apify) ---
+    # actor: khadinakbar/google-trends-scraper
+    # token: ${APIFY_TOKEN}
+    # max_usd: 5.0
+    # timeframe: "today 12-m"            # apify preset or use custom_time_range
+    # data_types: [interest_over_time, related_queries]
 
   youtube:
     search_n: 15               # results per search query
@@ -33,28 +41,36 @@ sources:
   reviews:
     token: ${APIFY_TOKEN}      # Apify API token (from env)
     pace_seconds: 2
+    # Spend caps ($). max_usd_per_retailer applies to EACH retailer independently
+    # so the budget spreads across retailers instead of the first one draining it.
+    # max_usd is an optional global hard ceiling across all retailers. A retailer
+    # can override its own cap with options.max_usd (see amazon below).
+    max_usd_per_retailer: 1.0
+    max_usd: 10.0
     # Enable retailers and (optionally) override actor/options per retailer.
-    # Keyword-native retailers run straight from run.keywords. URL-only ones
-    # need seed_urls (or a discovery hop) — see `keyword-signals retailers`.
+    # All retailers run from run.keywords: keyword-native ones hit a search actor
+    # directly; Sephora/Ulta/Lookfantastic/Cult Beauty/dm resolve keywords to
+    # product URLs via a Google-SERP discovery hop first — see `keyword-signals
+    # retailers`. Discovery options (per retailer): discover_results (SERP hits to
+    # scan, default 20), max_products (product URLs to review, default 15),
+    # discover_country (SERP country code), discover_pattern (override URL filter).
+    # Per-retailer spend cap: options.max_usd (overrides max_usd_per_retailer).
     retailers:
-      amazon:    { options: { domain: com, max_products: 20, max_reviews: 50 } }
+      amazon:    { options: { domain: com, max_products: 20, max_reviews: 50, max_usd: 2.0 } }
       boots:     { options: { max_products: 20 } }
       iherb:     { options: { max_products: 20, max_reviews: 100, country: US } }
       douglas:   { options: { max_products: 48 } }
       rossmann:  { options: { country: de, max_products: 100 } }
-      sephora:   { options: { max_reviews: 100 } }
-      ulta:      { options: { max_reviews: 100 } }
-      lookfantastic: {}
-      cultbeauty: {}
-      dm: {}
-    # URL-only retailers need product URLs (keyword discovery not wired for these yet).
-    seed_urls:
-      sephora:
-        - https://www.sephora.com/product/example-P123456
-      ulta: []
-      lookfantastic: []
-      cultbeauty: []
-      dm: []
+      sephora:   { options: { max_reviews: 100, max_products: 15 } }
+      ulta:      { options: { max_reviews: 100, max_products: 15 } }
+      lookfantastic: { options: { max_reviews: 100, max_products: 15 } }
+      cultbeauty: { options: { max_products: 15 } }
+      dm: { options: { max_products: 15 } }
+    # Optional: pin exact product URLs for any retailer. When present for a
+    # retailer, these skip discovery and are used as-is.
+    # seed_urls:
+    #   sephora:
+    #     - https://www.sephora.com/product/example-P123456
 
 # Where to land the data. Swap `type` to change destinations.
 sink:

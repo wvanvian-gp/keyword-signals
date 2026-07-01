@@ -30,7 +30,21 @@ class Config:
     raw: Dict[str, Any] = field(default_factory=dict)
 
     def options_for(self, source_name: str) -> Dict[str, Any]:
-        return dict(self.source_options.get(source_name, {}) or {})
+        opts = dict(self.source_options.get(source_name, {}) or {})
+        opts.pop("keywords", None)  # routing handled by keywords_for(), not passed as an option
+        return opts
+
+    def keywords_for(self, source_name: str) -> List[str]:
+        """Per-source keyword routing.
+
+        A source may override the run-level keyword list via
+        ``sources.<name>.keywords`` (e.g. send short searchable terms to Trends
+        and product seeds to reviews). Falls back to run.keywords.
+        """
+        src_kw = (self.source_options.get(source_name, {}) or {}).get("keywords")
+        if src_kw:
+            return [str(k) for k in src_kw]
+        return self.keywords
 
 
 def _expand_env(value):
@@ -55,11 +69,19 @@ def load_config(path: str) -> Config:
     keywords = run.get("keywords") or []
     geos = run.get("geos") or []
     sources = run.get("sources") or []
+    source_options = data.get("sources", {}) or {}
 
-    if not keywords:
-        raise ConfigError("run.keywords is empty — give at least one keyword")
     if not sources:
         raise ConfigError("run.sources is empty — enable at least one source")
+    # keywords may be supplied globally (run.keywords) or per-source
+    # (sources.<name>.keywords). Require at least one of the two.
+    has_per_source_kw = any(
+        (source_options.get(s, {}) or {}).get("keywords") for s in sources
+    )
+    if not keywords and not has_per_source_kw:
+        raise ConfigError(
+            "no keywords — set run.keywords or sources.<name>.keywords for every source"
+        )
 
     sink = data.get("sink", {}) or {}
     sink_type = sink.get("type")
@@ -71,7 +93,7 @@ def load_config(path: str) -> Config:
         keywords=[str(k) for k in keywords],
         geos=[str(g) for g in geos],
         sources=[str(s) for s in sources],
-        source_options=data.get("sources", {}) or {},
+        source_options=source_options,
         sink_type=str(sink_type),
         sink_options=sink_options,
         raw=data,

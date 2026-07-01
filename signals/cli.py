@@ -56,10 +56,34 @@ def _cmd_plan(args) -> int:
                 try:
                     r = reg.get_retailer(rn)
                     seed = (opts.get("seed_urls", {}) or {}).get(rn)
-                    flag = "" if r.input_mode == "keyword" or seed else "  (NEEDS seed_urls!)"
-                    print(f"        * {rn}: {r.input_mode} via {r.reviews_actor}{flag}")
+                    if seed:
+                        how = f"seed_urls ({len(seed)})"
+                    elif r.discover_actor:
+                        how = f"keyword via discovery ({r.discover_actor})"
+                    elif r.input_mode == "keyword":
+                        how = "keyword"
+                    else:
+                        how = "product_url  (NEEDS seed_urls!)"
+                    print(f"        * {rn}: {how} -> {r.reviews_actor}")
                 except KeyError as e:
                     print(f"        * {rn}: UNKNOWN — {e}")
+    return 0
+
+
+def _cmd_prune(args) -> int:
+    from .feedback import run_prune
+    from pathlib import Path
+    report = run_prune(
+        runs_root=Path(args.runs_root),
+        min_runs=args.min_runs,
+        apply=args.apply,
+        regenerate=not args.no_regen,
+    )
+    print(json.dumps(report, indent=2))
+    cands = report["prune_candidates"]
+    if not report["applied"] and cands:
+        print(f"\n{len(cands)} keyword(s) are 0-hit across >= {args.min_runs} runs. "
+              f"Re-run with --apply to retire them.", file=sys.stderr)
     return 0
 
 
@@ -95,6 +119,16 @@ def main(argv=None) -> int:
     pp = sub.add_parser("plan", help="show what would run (no network calls)")
     pp.add_argument("--config", required=True)
     pp.set_defaults(func=_cmd_plan)
+
+    pz = sub.add_parser("prune", help="retire keywords that consistently return no data")
+    pz.add_argument("--runs-root", default="data/runs")
+    pz.add_argument("--min-runs", type=int, default=3,
+                    help="a keyword must be 0-hit across this many attempted runs")
+    pz.add_argument("--apply", action="store_true",
+                    help="write retirements to keywords/denylist.json and regenerate")
+    pz.add_argument("--no-regen", action="store_true",
+                    help="with --apply, skip regenerating the library/run lists")
+    pz.set_defaults(func=_cmd_prune)
 
     sub.add_parser("sources", help="list registered sources").set_defaults(func=_cmd_sources)
     sub.add_parser("retailers", help="list retailer recipes").set_defaults(func=_cmd_retailers)

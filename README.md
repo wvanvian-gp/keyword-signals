@@ -1,78 +1,141 @@
 # keyword-signals
 
-Give a set of **keywords** (and optionally geographies), enable the **sources**
-you want, and this pipeline collects each one and lands the results in a
-configurable **sink** — Snowflake (Haleon by default) now, local parquet for
-dev/offline, and easy to add more.
+Keyword-driven weak-signal collection for Beiersdorf early innovation. Give a set
+of **keywords** (routed per source), enable the **sources** you want, and this
+pipeline collects each one and lands normalized rows in a configurable **sink**.
 
 ```
-keywords + geos ──► [ sources ] ──► normalized rows ──► [ sink ]
-                     google_trends                       snowflake
-                     youtube                              local_parquet
-                     reviews (Amazon, Sephora, Ulta,
-                              Boots, dm, Rossmann,
-                              Douglas, Lookfantastic,
-                              Cult Beauty, iHerb)
+keywords (routed) ──► [ sources ] ──► normalized rows ──► [ sink ]
+                       google_trends                       snowflake
+                       youtube                              local_parquet
+                       reviews (Sephora, Ulta, iHerb, …)
 ```
 
-Everything about a run lives in one YAML config, so a run is reproducible from
-its config plus the credentials in your environment.
+Everything about a run lives in one YAML config. Keywords are maintained in
+`keywords/` and auto-routed to the right collector (see `keywords/README.md`).
 
-## Quick start
+## Quick start (developers)
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 
-cp config/config.example.yaml config/config.yaml   # then edit keywords/sources/sink
-
-# credentials (only for the sources/sinks you use)
-export APIFY_TOKEN=...                # reviews (Apify actors)
-export SNOWFLAKE_PASSWORD=...         # snowflake sink
-export SNOWFLAKE_PASSCODE=...         # snowflake TOTP MFA (6-digit)
-
-.venv/bin/python -m signals.cli plan --config config/config.yaml   # dry preview, no calls
-.venv/bin/python -m signals.cli run  --config config/config.yaml   # collect + load
+# secrets — copy and fill in your Apify token
+cp .env.example .env   # or create .env with: export APIFY_TOKEN="..."
+set -a; source .env; set +a
 ```
 
-Helpful commands:
+### 1. Smoke test (~5 min, ~$0.01)
+
+Proves all three sources work end-to-end. Output goes to `data/out/*.parquet`.
 
 ```bash
-python -m signals.cli sources     # list registered sources
-python -m signals.cli retailers   # list retailer review recipes (actor + mode)
+.venv/bin/python -m signals.cli plan  --config config/config.smoke.yaml   # dry preview
+.venv/bin/python -m signals.cli run   --config config/config.smoke.yaml   # collect
 ```
+
+Expect ~700 Trends rows, ~5–8 YouTube rows, ~90 Sephora review rows. Check
+`data/runs/<run_id>/run_summary.json`.
+
+### 2. Full US overnight run (~5–9 h, ≤ $60 Apify)
+
+Pre-built config with **928 routed keywords** (162 Trends, 641 YouTube, 125
+Reviews). Free `pytrends` + `yt-dlp`; reviews capped at **$20/retailer, $60
+total** (Sephora, Ulta, iHerb).
+
+```bash
+.venv/bin/python -m signals.cli run --config config/config.overnight.yaml
+```
+
+### 3. Amazon reviews (separate, ~2–5 h, ≤ $20)
+
+Same 125 review keywords, Amazon only — run independently of overnight:
+
+```bash
+.venv/bin/python -m signals.cli run --config config/config.amazon.yaml
+```
+
+### 4. Snowflake sink (production)
+
+All generated configs default to `local_parquet`. For production, copy
+`config/config.example.yaml` and set:
+
+```yaml
+sink:
+  type: snowflake
+  snowflake:
+    connection: haleon
+    database: TENANT_HALEON
+    schema: KEYWORD_SIGNALS
+    write_mode: append
+```
+
+```bash
+export SNOWFLAKE_PASSWORD=...
+export SNOWFLAKE_PASSCODE=...    # 6-digit TOTP if MFA is on
+.venv/bin/python -m signals.cli run --config config/config.yaml
+```
+
+Tables land as `TENANT_HALEON.KEYWORD_SIGNALS.SIGNALS_<source>`.
+
+## CLI reference
+
+```bash
+python -m signals.cli plan      --config <yaml>    # dry preview, no network
+python -m signals.cli run       --config <yaml>    # collect + load to sink
+python -m signals.cli sources                       # list registered sources
+python -m signals.cli retailers                     # list retailer recipes
+python -m signals.cli prune     [--apply]           # retire 0-hit keywords
+```
+
+## Keyword library
+
+| File | Purpose |
+|------|---------|
+| `keywords/generate_weak_signal_keywords.py` | Source of truth — edit sets here |
+| `keywords/additions.json` | Add keywords without touching Python |
+| `keywords/denylist.json` | Retired keywords (written by `prune --apply`) |
+| `keywords/export_run_lists.py` | Regenerates run lists + overnight/amazon configs |
+
+Regenerate after editing keywords:
+
+```bash
+python keywords/generate_weak_signal_keywords.py
+python keywords/export_run_lists.py
+```
+
+This updates `keywords/run_lists/*.txt`, `config/config.overnight.yaml`, and
+`config/config.amazon.yaml`.
 
 ## What each source does
 
-| Source | Grain | Keyword-driven? | Needs |
-|---|---|---|---|
-| `google_trends` | monthly search interest, 0-100 within-geo index | yes | nothing (unofficial) |
-| `youtube` | video metadata + comments + transcripts (via yt-dlp) | yes | nothing (no API key) |
-| `reviews` | product reviews across 10 retailers | keyword or product-URL (per retailer) | `APIFY_TOKEN` |
+| Source | Grain | Keywords | Cost |
+|--------|-------|----------|------|
+| `google_trends` | monthly interest index 0–100 | 162 routed (short/emerging) | free (`pytrends`) |
+| `youtube` | video metadata + comments | 641 routed (behavioral phrases) | free (`yt-dlp`) |
+| `reviews` | product reviews | 125 routed (product-findable) | Apify, budget-capped |
 
-For the review retailers, keyword-native ones (Amazon, Boots, iHerb, Douglas,
-Rossmann) run straight from your keyword list; URL-only ones (Sephora, Ulta,
-Lookfantastic, Cult Beauty, dm) need product URLs under
-`sources.reviews.seed_urls.<retailer>`. See `docs/SOURCES.md` for the chosen
-actor, input mode, and cost per retailer.
+Keywords are **routed per source** — do not send all 1,002 library terms to
+reviews (long behavioral phrases won't match products and waste Apify spend).
+
+Science (44) and regional (30) keywords are in the library but collected by
+downstream pipelines outside this repo.
 
 ## Output
 
-- Every run writes a durable local copy to `data/runs/<run_id>/` (per-source
-  parquet + raw JSON per Apify call + `run_summary.json`).
-- The configured sink receives one table per source (`google_trends`,
-  `youtube`, `reviews`), prefixed (default `SIGNALS_`) in Snowflake.
-- All sources share one [normalized schema](signals/schema.py):
-  `source, keyword, geo, entity, metric, value, unit, period, collected_at,
-  run_id` plus source-specific columns.
+- **Sink:** `data/out/<source>.parquet` (local) or Snowflake tables.
+- **Run artifacts:** `data/runs/<run_id>/run_summary.json`, `raw/**` (Apify payloads).
+- **Schema:** `source, keyword, geo, entity, metric, value, unit, period,
+  collected_at, run_id` plus source-specific columns — see `signals/schema.py`.
 
-## Extending
+## Config files
 
-- **New source**: subclass `signals.sources.base.Source`, implement `collect()`,
-  register it in `signals/sources/__init__.py`.
-- **New retailer**: add a `Retailer` recipe in
-  `signals/sources/apify_registry.py` (actor + input builder + field map).
-- **New sink**: subclass `signals.sinks.base.Sink`, register in
-  `signals/sinks/__init__.py`.
+| Config | Use |
+|--------|-----|
+| `config/config.smoke.yaml` | End-to-end dev test (~5 min) |
+| `config/config.overnight.yaml` | Full US run (auto-generated) |
+| `config/config.amazon.yaml` | Amazon-only reviews (auto-generated) |
+| `config/config.example.yaml` | Template for custom / Snowflake runs |
 
-See `RUNBOOK.md` for the full operational procedure and `docs/SOURCES.md` for the
-data-source research.
+See `RUNBOOK.md` for the full operational procedure and `docs/SOURCES.md` for
+retailer actor details.

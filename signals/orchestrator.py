@@ -51,9 +51,11 @@ def run(cfg: Config, run_root: str = "data/runs", also_local: bool = True) -> Di
             opts["_raw_dir"] = str(raw_dir)
             SourceCls = get_source(name)
             src = SourceCls(opts, run_id=run_id, collected_at=collected_at)
+            kws = cfg.keywords_for(name)
             t0 = time.time()
+            log.info("source %s: %d keywords", name, len(kws))
             try:
-                df = src.collect(cfg.keywords, cfg.geos)
+                df = src.collect(kws, cfg.geos)
             except Exception as exc:  # noqa: BLE001
                 log.exception("source %s failed: %s", name, exc)
                 summary["sources"][name] = {"status": "error", "error": str(exc)}
@@ -63,13 +65,21 @@ def run(cfg: Config, run_root: str = "data/runs", also_local: bool = True) -> Di
             if local_sink is not None and rows:
                 local_sink.write_table(table, df)
             written = sink.write_table(table, df) if rows else 0
-            summary["sources"][name] = {
+            entry = {
                 "status": "ok", "rows": rows, "written": written,
                 "seconds": round(time.time() - t0, 1), "table": table,
             }
+            try:
+                entry.update(src.stats() or {})
+            except Exception:  # noqa: BLE001
+                pass
+            summary["sources"][name] = entry
             log.info("source %s done: %d rows in %.1fs", name, rows, time.time() - t0)
     finally:
         sink.close()
 
+    summary["usd_total"] = round(
+        sum(s.get("usd", 0) or 0 for s in summary["sources"].values()), 4
+    )
     (run_dir / "run_summary.json").write_text(__import__("json").dumps(summary, indent=2))
     return summary

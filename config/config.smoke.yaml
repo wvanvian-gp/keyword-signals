@@ -1,0 +1,60 @@
+# END-TO-END SMOKE TEST — small, routed slice of every source, US only.
+# Proves the whole pipeline wires together (keywords -> sources -> parquet) at
+# low cost. Not the full run; see config.overnight.yaml for that.
+#
+# Run it:
+#   set -a; source .env; set +a          # loads APIFY_TOKEN
+#   python -m signals.cli run --config config/config.smoke.yaml
+# Output lands in data/out/*.parquet and data/runs/<run_id>/.
+
+run:
+  geos: [US]
+  sources:
+    - google_trends
+    - youtube
+    - reviews
+
+sources:
+  google_trends:
+    backend: pytrends          # free
+    timeframe: "2023-01-01 2026-06-30"
+    resolve_topics: false
+    pace_seconds: 8            # smoke: small list, gentle pace
+    state_path: null           # no resume for the smoke test
+    keywords:
+      - moisturizer sandwich retinol
+      - cortisol face debunk
+      - oily acne sunscreen
+      - collagen banking
+      - blue light skin aging
+
+  youtube:
+    search_n: 2
+    top_n: 2
+    max_comments: 5
+    include_transcripts: false
+    query_formats: ["{kw}"]
+    keywords:
+      - skin cycling for sensitive skin
+      - fungal acne safe moisturizer
+      - ozempic face skin laxity
+      - barrier repair without products
+
+  reviews:
+    token: ${APIFY_TOKEN}
+    pace_seconds: 2
+    max_usd_per_retailer: 1.0    # tiny caps for the smoke test
+    max_usd: 2.0
+    # sephora only for the smoke: its actor is verified working (per-URL).
+    # iherb/ulta actors need a discovery hop / schema update — see dev notes.
+    retailers:
+      sephora: { options: { max_products: 2, max_reviews: 15, discover_country: us } }
+    keywords:
+      - ceramide moisturizer
+      - mineral sunscreen
+      - barrier repair cream
+
+sink:
+  type: local_parquet
+  local_parquet:
+    dir: data/out

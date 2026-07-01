@@ -36,3 +36,7 @@ class Source(ABC):
     def table_name(self) -> str:
         """Sink table name for this source's rows (sink may prefix/namespace)."""
         return self.name
+
+    def stats(self) -> Dict[str, Any]:
+        """Optional per-source metrics (e.g. Apify spend) merged into the run summary."""
+        return {}

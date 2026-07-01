@@ -1,0 +1,35 @@
+# Apify Google Trends pilot — 10 keywords, US only, local parquet output.
+# Estimated cost: ~$1–3 (interest over time + related queries, pay-per-record).
+
+run:
+  keywords:
+    - skin cycling for sensitive skin
+    - barrier repair after over exfoliating
+    - ozempic face
+    - whole body deodorant trend
+    - slugging with tretinoin irritation
+    - tanning oil comeback
+    - leaky gut acne connection
+    - mineral sunscreen dark skin
+    - us korean sunscreen gap
+    - retinal serum
+  geos: [US]
+  sources:
+    - google_trends
+
+sources:
+  google_trends:
+    backend: apify
+    actor: khadinakbar/google-trends-scraper
+    token: ${APIFY_TOKEN}
+    max_usd: 3.0
+    timeframe: "today 12-m"
+    data_types:
+      - interest_over_time
+      - related_queries
+    pace_seconds: 1
+
+sink:
+  type: local_parquet
+  local_parquet:
+    dir: data/out

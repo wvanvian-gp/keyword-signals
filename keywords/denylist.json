@@ -1,0 +1,4 @@
+{
+  "retired": [],
+  "notes": "Keywords appended here by `python -m signals.cli prune --apply`. The generator excludes them on the next regen."
+}
