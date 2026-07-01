@@ -1,0 +1,70 @@
+# keyword-signals — example run configuration.
+# Copy to config/config.yaml and edit. Secrets stay in env vars: reference them
+# as ${VAR} below (expanded at load time). Nothing secret should live in git.
+
+run:
+  # The one thing you must provide: what to collect signals about.
+  keywords:
+    - collagen peptides
+    - creatine for women
+    - magnesium glycinate
+  # Geographies. Meaning is per source:
+  #   google_trends: Trends geo codes (US, GB, DE, ...); "" or empty => worldwide
+  #   reviews:       used as a hint for marketplace/country params where supported
+  geos: [US, GB, DE]
+  # Which sources to collect (see `keyword-signals sources`).
+  sources:
+    - google_trends
+    - youtube
+    - reviews
+
+sources:
+  google_trends:
+    timeframe: "2018-01-01 2026-06-30"
+    resolve_topics: true       # map keywords to language-agnostic Trends topics
+    pace_seconds: 25           # be gentle: Google rate-limits bursts
+
+  youtube:
+    search_n: 15               # results per search query
+    top_n: 100                 # videos (by views) to pull comments/transcripts for
+    max_comments: 50
+    include_transcripts: true
+
+  reviews:
+    token: ${APIFY_TOKEN}      # Apify API token (from env)
+    pace_seconds: 2
+    # Enable retailers and (optionally) override actor/options per retailer.
+    # Keyword-native retailers run straight from run.keywords. URL-only ones
+    # need seed_urls (or a discovery hop) — see `keyword-signals retailers`.
+    retailers:
+      amazon:    { options: { domain: com, max_products: 20, max_reviews: 50 } }
+      boots:     { options: { max_products: 20 } }
+      iherb:     { options: { max_products: 20, max_reviews: 100, country: US } }
+      douglas:   { options: { max_products: 48 } }
+      rossmann:  { options: { country: de, max_products: 100 } }
+      sephora:   { options: { max_reviews: 100 } }
+      ulta:      { options: { max_reviews: 100 } }
+      lookfantastic: {}
+      cultbeauty: {}
+      dm: {}
+    # URL-only retailers need product URLs (keyword discovery not wired for these yet).
+    seed_urls:
+      sephora:
+        - https://www.sephora.com/product/example-P123456
+      ulta: []
+      lookfantastic: []
+      cultbeauty: []
+      dm: []
+
+# Where to land the data. Swap `type` to change destinations.
+sink:
+  type: snowflake            # or: local_parquet
+  snowflake:
+    connection: haleon       # entry in ~/.snowflake/connections.toml
+    database: TENANT_HALEON
+    schema: KEYWORD_SIGNALS
+    write_mode: replace      # or: append
+    table_prefix: "SIGNALS_"
+    # warehouse: MY_WH       # optional; else session/first-available is used
+  local_parquet:
+    dir: data/out

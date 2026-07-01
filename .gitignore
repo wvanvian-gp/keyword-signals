@@ -1,0 +1,24 @@
+# Local run outputs / data layer
+data/
+outputs/
+
+# Real config (keep only the example in git)
+config/config.yaml
+config/*.local.yaml
+
+# Secrets
+.env
+*.key
+.snowflake_passcode
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env/
+*.egg-info/
+.pytest_cache/
+
+# OS
+.DS_Store

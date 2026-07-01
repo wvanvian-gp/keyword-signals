@@ -1,0 +1,25 @@
+[project]
+name = "keyword-signals"
+version = "0.1.0"
+description = "Keyword-driven multi-source signal collection (Google Trends, Amazon, ...) into a configurable sink (Snowflake, local parquet)."
+requires-python = ">=3.9"
+dependencies = [
+    "pandas>=2.0",
+    "pyarrow>=14.0",
+    "PyYAML>=6.0",
+    "pytrends>=4.9.2",
+    "apify-client>=1.7.0",
+    "yt-dlp>=2024.8.6",
+    "requests>=2.31",
+    "snowflake-connector-python>=3.7.0",
+]
+
+[project.scripts]
+keyword-signals = "signals.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["signals*"]

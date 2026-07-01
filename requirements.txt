@@ -1,0 +1,13 @@
+# Core
+pandas>=2.0
+pyarrow>=14.0
+PyYAML>=6.0
+
+# Sources
+pytrends>=4.9.2          # Google Trends (unofficial)
+apify-client>=1.7.0      # Amazon + retailer review actors
+yt-dlp>=2024.8.6         # YouTube comments + transcripts (free, no API key)
+requests>=2.31           # transcript fetch + misc HTTP
+
+# Sink
+snowflake-connector-python>=3.7.0
