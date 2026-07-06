@@ -25,6 +25,23 @@ cp .env.example .env   # or create .env with: export APIFY_TOKEN="..."
 set -a; source .env; set +a
 ```
 
+### Quick sample run — a few keywords through every source
+
+The fastest way to give the pipeline a spin. Unlike the smoke test (which routes
+a *different* keyword list to each source), this sends **one shared list** —
+`run.keywords` in `config/config.sample.yaml` — through Trends, YouTube, and
+reviews. Edit that list to test whatever you like (keep them product-findable so
+the reviews source can resolve them to products).
+
+`run_sample.sh` loads `.env` for you and defaults to the safe dry-run:
+
+```bash
+./run_sample.sh          # dry preview (plan) — no network, no cost
+./run_sample.sh run      # collect for real (free Trends/YouTube + a few cents Apify)
+```
+
+Output lands in `data/out/*.parquet` — view it with `view_parquet.py` (see [Output](#output)).
+
 ### 1. Smoke test (~5 min, ~$0.01)
 
 Proves all three sources work end-to-end. Output goes to `data/out/*.parquet`.
@@ -127,6 +144,14 @@ downstream pipelines outside this repo.
 - **Run artifacts:** `data/runs/<run_id>/run_summary.json`, `raw/**` (Apify payloads).
 - **Schema:** `source, keyword, geo, entity, metric, value, unit, period,
   collected_at, run_id` plus source-specific columns — see `signals/schema.py`.
+- **Viewing parquet:** parquet is binary, so use the bundled viewer:
+
+  ```bash
+  .venv/bin/python view_parquet.py                    # summarize every file in data/out/
+  .venv/bin/python view_parquet.py reviews            # one source in detail (bare name ok)
+  .venv/bin/python view_parquet.py reviews --rows 25  # more rows
+  .venv/bin/python view_parquet.py reviews --csv reviews.csv   # export for a spreadsheet
+  ```
 
 ## Config files
 
