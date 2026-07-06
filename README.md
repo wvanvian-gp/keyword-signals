@@ -157,6 +157,7 @@ downstream pipelines outside this repo.
 
 | Config | Use |
 |--------|-----|
+| `config/config.sample.yaml` | Quick ad-hoc test — same few keywords through all sources (`./run_sample.sh`) |
 | `config/config.smoke.yaml` | End-to-end dev test (~5 min) |
 | `config/config.overnight.yaml` | Full US run (auto-generated) |
 | `config/config.amazon.yaml` | Amazon-only reviews (auto-generated) |
