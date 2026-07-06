@@ -25,6 +25,7 @@ import logging
 import os
 import signal
 import time
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -137,12 +138,16 @@ class ApifyRunner:
         """
         self._check_budget()
 
+        # apify-client >=3 returns Pydantic Run models (attribute access, not
+        # dict) and takes the run timeout as a timedelta `run_timeout` rather
+        # than the old `timeout_secs` int.
+        run_timeout = timedelta(seconds=timeout_secs) if timeout_secs else None
         try:
-            run = self.client.actor(actor).start(run_input=run_input, timeout_secs=timeout_secs)
+            run = self.client.actor(actor).start(run_input=run_input, run_timeout=run_timeout)
         except Exception as exc:  # noqa: BLE001
             raise ApifyError(f"actor {actor} failed to start: {exc}") from exc
 
-        run_id = run["id"]
+        run_id = run.id
         self._active_run_id = run_id
         try:
             run = self.client.run(run_id).wait_for_finish()
@@ -155,14 +160,14 @@ class ApifyRunner:
         if not run:
             return []
 
-        # finalized run detail carries the settled usageTotalUsd
+        # finalized run detail carries the settled usage_total_usd
         info = self.client.run(run_id).get() or run
-        usd = float(info.get("usageTotalUsd") or 0.0)
+        usd = float(info.usage_total_usd or 0.0)
         self.total_usd += usd
         self.log.info("actor %s finished: $%.4f (run total $%.4f)", actor, usd, self.total_usd)
 
         items: List[Dict[str, Any]] = list(
-            self.client.dataset(run["defaultDatasetId"]).iterate_items()
+            self.client.dataset(run.default_dataset_id).iterate_items()
         )
 
         if self.raw_dir and raw_name:
