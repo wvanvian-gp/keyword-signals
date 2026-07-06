@@ -1,13 +1,27 @@
+# Version policy: pin an upper bound at the next major so a breaking release
+# can't slip in on a fresh install. Lower bounds are the versions this pipeline
+# is verified working against. Bump a ceiling deliberately after testing the
+# new major — don't remove it.
+
 # Core
-pandas>=2.0
-pyarrow>=14.0
-PyYAML>=6.0
+pandas>=2.0,<4          # verified on 3.0.3
+pyarrow>=14.0,<25       # verified on 24.0.0
+PyYAML>=6.0,<7          # verified on 6.0.3
 
 # Sources
-pytrends>=4.9.2          # Google Trends (unofficial)
-apify-client>=1.7.0      # Amazon + retailer review actors
-yt-dlp>=2024.8.6         # YouTube comments + transcripts (free, no API key)
-requests>=2.31           # transcript fetch + misc HTTP
+pytrends>=4.9.2,<5       # Google Trends (unofficial, effectively unmaintained)
+apify-client>=3.0,<4     # Amazon + retailer review actors. 3.x is a rewrite:
+                         # Pydantic Run models + run_timeout (not timeout_secs).
+                         # signals/sources/apify_runner.py targets the 3.x API.
+yt-dlp>=2026.7.4         # YouTube comments/transcripts. NO upper bound on purpose:
+                         # YouTube changes constantly break older yt-dlp, so you
+                         # always want the newest release.
+requests>=2.31,<3        # transcript fetch + misc HTTP
+
+# urllib3 2.x removed Retry(method_whitelist=...), which pytrends 4.9.2 still
+# passes; google_trends.py sidesteps it by disabling pytrends' internal retry.
+# Pinned so the resolver can't fall back to a <2 line and mask that assumption.
+urllib3>=2.0,<3
 
 # Sink
-snowflake-connector-python>=3.7.0
+snowflake-connector-python>=3.7.0,<5   # verified on 4.6.0

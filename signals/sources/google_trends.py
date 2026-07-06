@@ -63,9 +63,14 @@ class GoogleTrendsSource(Source):
     # ---- pytrends (free backend, hardened against rate-limit blocks) --------
     def _client(self):
         from pytrends.request import TrendReq
+        # retries=0/backoff=0 on purpose: pytrends 4.9.2 builds a urllib3 Retry
+        # with the `method_whitelist` kwarg, which urllib3>=2.0 removed (renamed
+        # to `allowed_methods`), so any retries>0 raises TypeError. We disable
+        # pytrends' internal retry and rely on this source's own retry/cooldown
+        # loop below, which handles 429 blocks far more carefully anyway.
         return TrendReq(
-            hl="en-US", tz=0, timeout=(10, 30), retries=3,
-            backoff_factor=1.5, requests_args={"headers": _UA},
+            hl="en-US", tz=0, timeout=(10, 30), retries=0,
+            backoff_factor=0, requests_args={"headers": _UA},
         )
 
     @staticmethod
@@ -133,6 +138,7 @@ class GoogleTrendsSource(Source):
             pt.build_payload([q], timeframe=timeframe, geo=geo)
             df = pt.interest_over_time()
         except Exception as e:  # noqa: BLE001
+            print(f"google_trends: {type(e).__name__} on {kw}/{geo or 'WORLD'}: {e}")
             return "block" if self._is_block(e) else "error"
         if df is None or df.empty:
             return "empty"

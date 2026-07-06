@@ -1,0 +1,57 @@
+# SAMPLE RUN — the SAME few keywords through every source, US only.
+#
+# Unlike config.smoke.yaml (which routes a different keyword list to each
+# source), this runs one shared list — run.keywords below — through all three
+# sources. Edit that list to test whatever you like. Keep it to a few
+# product-findable beauty terms so the reviews source can resolve them to
+# products on Sephora.
+#
+# Run it:
+#   set -a; source .env; set +a                              # loads APIFY_TOKEN
+#   .venv/bin/python -m signals.cli plan --config config/config.sample.yaml   # dry preview
+#   .venv/bin/python -m signals.cli run  --config config/config.sample.yaml   # collect
+#
+# Output lands in data/out/*.parquet and data/runs/<run_id>/.
+# Cost: a few cents of Apify (reviews). Trends + YouTube are free.
+
+run:
+  # >>> EDIT THESE — the same list is sent to all three sources. <<<
+  keywords:
+    - ceramide moisturizer
+    - mineral sunscreen
+    - retinol serum
+  geos: [US]
+  sources:
+    - google_trends
+    - youtube
+    - reviews
+
+sources:
+  google_trends:
+    backend: pytrends          # free
+    timeframe: "2023-01-01 2026-06-30"
+    resolve_topics: false
+    pace_seconds: 8            # small list, gentle pace
+    state_path: null           # no resume for a one-off sample
+
+  youtube:
+    search_n: 2                # results per search query
+    top_n: 2                   # videos (by views) to pull comments for
+    max_comments: 5
+    include_transcripts: false
+    query_formats: ["{kw}"]
+
+  reviews:
+    token: ${APIFY_TOKEN}
+    pace_seconds: 2
+    max_usd_per_retailer: 1.0    # tiny caps for a sample
+    max_usd: 2.0
+    # Sephora only — its actor is the verified working one (per-URL via a
+    # keyword->product discovery hop). iherb/ulta actors need a schema update.
+    retailers:
+      sephora: { options: { max_products: 2, max_reviews: 15, discover_country: us } }
+
+sink:
+  type: local_parquet
+  local_parquet:
+    dir: data/out
